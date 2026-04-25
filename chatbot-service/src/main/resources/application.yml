@@ -1,0 +1,41 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: chatbot-service
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/chatbot_db}
+    username: ${SPRING_DATASOURCE_USERNAME:incidents_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:incidents_pass}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_URL:http://localhost:8080}/realms/incidents-realm
+
+openai:
+  api-key: ${OPENAI_API_KEY:your-api-key-here}
+  model: gpt-4o-mini
+  max-tokens: 1000
+  temperature: 0.3
+  base-url: https://api.openai.com/v1
+
+incident-service:
+  url: ${INCIDENT_SERVICE_URL:http://localhost:8082}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

@@ -1,0 +1,29 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: voice-service
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_URL:http://localhost:8080}/realms/incidents-realm
+
+openai:
+  api-key: ${OPENAI_API_KEY:your-api-key-here}
+  whisper-model: whisper-1
+  base-url: https://api.openai.com/v1
+
+chatbot-service:
+  url: ${CHATBOT_SERVICE_URL:http://localhost:8083}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

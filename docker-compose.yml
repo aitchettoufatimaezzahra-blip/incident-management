@@ -1,0 +1,227 @@
+version: '3.8'
+
+services:
+
+  # ─────────────────────────────────────────
+  # INFRASTRUCTURE
+  # ─────────────────────────────────────────
+
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_USER: incidents_user
+      POSTGRES_PASSWORD: incidents_pass
+      POSTGRES_MULTIPLE_DATABASES: users_db,incidents_db,chatbot_db,analytics_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+    ports:
+      - "5432:5432"
+    networks:
+      - incidents-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U incidents_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    networks:
+      - incidents-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:23.0
+    container_name: keycloak
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_db
+      KC_DB_USERNAME: incidents_user
+      KC_DB_PASSWORD: incidents_pass
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+    command: start-dev --import-realm
+    volumes:
+      - ./docker/keycloak-realm.json:/opt/keycloak/data/import/realm.json
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - incidents-network
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin123
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      - incidents-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - incidents-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─────────────────────────────────────────
+  # MICROSERVICES
+  # ─────────────────────────────────────────
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    ports:
+      - "8090:8090"
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      USER_SERVICE_URL: http://user-service:8081
+      INCIDENT_SERVICE_URL: http://incident-service:8082
+      CHATBOT_SERVICE_URL: http://chatbot-service:8083
+      RISK_SERVICE_URL: http://risk-service:8084
+      VOICE_SERVICE_URL: http://voice-service:8085
+      ANALYTICS_SERVICE_URL: http://analytics-service:8086
+      REDIS_HOST: redis
+    depends_on:
+      - redis
+      - keycloak
+    networks:
+      - incidents-network
+
+  user-service:
+    build: ./user-service
+    container_name: user-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/users_db
+      SPRING_DATASOURCE_USERNAME: incidents_user
+      SPRING_DATASOURCE_PASSWORD: incidents_pass
+      KEYCLOAK_URL: http://keycloak:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - incidents-network
+
+  incident-service:
+    build: ./incident-service
+    container_name: incident-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/incidents_db
+      SPRING_DATASOURCE_USERNAME: incidents_user
+      SPRING_DATASOURCE_PASSWORD: incidents_pass
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin123
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - incidents-network
+
+  chatbot-service:
+    build: ./chatbot-service
+    container_name: chatbot-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/chatbot_db
+      SPRING_DATASOURCE_USERNAME: incidents_user
+      SPRING_DATASOURCE_PASSWORD: incidents_pass
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      INCIDENT_SERVICE_URL: http://incident-service:8082
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - incidents-network
+
+  risk-service:
+    build: ./risk-service
+    container_name: risk-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/incidents_db
+      SPRING_DATASOURCE_USERNAME: incidents_user
+      SPRING_DATASOURCE_PASSWORD: incidents_pass
+      INCIDENT_SERVICE_URL: http://incident-service:8082
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - incidents-network
+
+  voice-service:
+    build: ./voice-service
+    container_name: voice-service
+    ports:
+      - "8085:8085"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      CHATBOT_SERVICE_URL: http://chatbot-service:8083
+    networks:
+      - incidents-network
+
+  analytics-service:
+    build: ./analytics-service
+    container_name: analytics-service
+    ports:
+      - "8086:8086"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/analytics_db
+      SPRING_DATASOURCE_USERNAME: incidents_user
+      SPRING_DATASOURCE_PASSWORD: incidents_pass
+      INCIDENT_SERVICE_URL: http://incident-service:8082
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - incidents-network
+
+volumes:
+  postgres_data:
+  minio_data:
+
+networks:
+  incidents-network:
+    driver: bridge

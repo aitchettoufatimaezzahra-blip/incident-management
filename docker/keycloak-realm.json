@@ -1,0 +1,47 @@
+{
+  "realm": "incidents-realm",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "clients": [
+    {
+      "clientId": "incidents-app",
+      "enabled": true,
+      "publicClient": true,
+      "redirectUris": ["http://localhost:3000/*", "http://localhost:8090/*"],
+      "webOrigins": ["http://localhost:3000", "http://localhost:8090"],
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true
+    }
+  ],
+  "roles": {
+    "realm": [
+      { "name": "ROLE_ADMIN" },
+      { "name": "ROLE_TECH" },
+      { "name": "ROLE_CLIENT" }
+    ]
+  },
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@incidents.com",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "admin123", "temporary": false }],
+      "realmRoles": ["ROLE_ADMIN"]
+    },
+    {
+      "username": "tech1",
+      "email": "tech1@incidents.com",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "tech123", "temporary": false }],
+      "realmRoles": ["ROLE_TECH"]
+    },
+    {
+      "username": "client1",
+      "email": "client1@incidents.com",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "client123", "temporary": false }],
+      "realmRoles": ["ROLE_CLIENT"]
+    }
+  ]
+}

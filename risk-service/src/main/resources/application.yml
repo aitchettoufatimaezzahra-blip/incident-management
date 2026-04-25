@@ -1,0 +1,25 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: risk-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/incidents_db}
+    username: ${SPRING_DATASOURCE_USERNAME:incidents_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:incidents_pass}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_URL:http://localhost:8080}/realms/incidents-realm
+
+incident-service:
+  url: ${INCIDENT_SERVICE_URL:http://localhost:8082}
